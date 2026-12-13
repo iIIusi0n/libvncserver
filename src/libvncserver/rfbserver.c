@@ -665,6 +665,10 @@ rfbClientConnectionGone(rfbClientPtr cl)
 
     rfbFreeUltraData(cl);
 
+#ifdef LIBVNCSERVER_HAVE_LIBAVCODEC
+    rfbClientH264ReleaseEncoder(cl);
+#endif
+
     /* free buffers holding pixel data before and after encoding */
     free(cl->beforeEncBuf);
     free(cl->afterEncBuf);
@@ -2449,6 +2453,18 @@ rfbProcessClientNormalMessage(rfbClientPtr cl)
 
 
                 break;
+#ifdef LIBVNCSERVER_HAVE_LIBAVCODEC
+	    case rfbEncodingH264:
+		/*
+		 * The encoder needs a true-colour screen, and FFmpeg may be
+		 * built without an H.264 encoder such as libx264
+		 */
+		if (cl->preferredEncoding == -1 &&
+		    cl->screen->serverFormat.trueColour &&
+		    rfbH264EncoderAvailable())
+		    cl->preferredEncoding = enc;
+		break;
+#endif
 	    case rfbEncodingXCursor:
 		if(!cl->screen->dontConvertRichCursorToXCursor) {
 		    rfbLog("Enabling X-style cursor updates for client %s\n",
@@ -2721,6 +2737,9 @@ rfbProcessClientNormalMessage(rfbClientPtr cl)
        if (!msg.fur.incremental) {
 	    sraRgnOr(cl->modifiedRegion,tmpRegion);
 	    sraRgnSubtract(cl->copyRegion,tmpRegion);
+#ifdef LIBVNCSERVER_HAVE_LIBAVCODEC
+            cl->h264ForceKeyframe = TRUE;
+#endif
             if (cl->useExtDesktopSize)
                 cl->newFBSizePending = TRUE;
        }
@@ -3402,6 +3421,15 @@ rfbSendFramebufferUpdate(rfbClientPtr cl,
      cl->copyDY = 0;
    
      UNLOCK(cl->updateMutex);
+
+#ifdef LIBVNCSERVER_HAVE_LIBAVCODEC
+    if (cl->preferredEncoding == rfbEncodingH264) {
+        sraRgnDestroy(updateRegion);
+        /* in unscaled coordinates, rfbScaledCorrection() is applied below */
+        updateRegion = sraRgnCreateRect(0, 0, cl->screen->width, cl->screen->height);
+        sraRgnMakeEmpty(updateCopyRegion);
+    }
+#endif
    
     if (!cl->enableCursorShapeUpdates) {
       if(cl->cursorX != cl->screen->cursorX || cl->cursorY != cl->screen->cursorY) {
@@ -3616,6 +3644,12 @@ rfbSendFramebufferUpdate(rfbClientPtr cl,
             if (!rfbSendRectEncodingUltra(cl, x, y, w, h))
                 goto updateFailed;
             break;
+#ifdef LIBVNCSERVER_HAVE_LIBAVCODEC
+        case rfbEncodingH264:
+            if (!rfbSendRectEncodingH264(cl, x, y, w, h))
+                goto updateFailed;
+            break;
+#endif
 #ifdef LIBVNCSERVER_HAVE_LIBZ
 	case rfbEncodingZlib:
 	    if (!rfbSendRectEncodingZlib(cl, x, y, w, h))
