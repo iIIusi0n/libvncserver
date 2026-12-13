@@ -69,6 +69,12 @@
 /* Define if you have the `png' library (-lpng). */
 #cmakedefine LIBVNCSERVER_HAVE_LIBPNG  1
 
+/* Define to 1 if you have the FFmpeg `avcodec' library (-lavcodec). */
+#cmakedefine LIBVNCSERVER_HAVE_LIBAVCODEC  1
+
+/* Define to 1 if you have the FFmpeg `swscale' library (-lswscale). */
+#cmakedefine LIBVNCSERVER_HAVE_LIBSWSCALE  1
+
 /* Define to 1 if you have the `pthread' library (-lpthread). */
 #cmakedefine LIBVNCSERVER_HAVE_LIBPTHREAD  1 
 
